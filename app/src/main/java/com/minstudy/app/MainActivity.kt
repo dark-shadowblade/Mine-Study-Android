@@ -1665,8 +1665,8 @@ private fun MineStudyApp(latestUpdateVersion: Long) {
                                         }
                                         val detailPath = "/batch/" + requestedBatch + "/subject/" + enc(requestedSubject) +
                                             "/chapter/" + enc(requestedChapter) + "/content/" + enc(sourceItem.id)
-                                        findStreamUrl(sourceItem.raw) ?: findStreamUrl(api.get(detailPath))
-                                    } else findStreamUrl(sourceItem.raw)
+                                        findStreamUrl(api.get(detailPath))
+                                    } else sourceItem.raw.optString("baseUrl").takeIf { it.startsWith("http", true) }
                                 }
                             },
                             onSelect = { item: StudyItem ->
@@ -1719,7 +1719,7 @@ private fun MineStudyApp(latestUpdateVersion: Long) {
                             val category = if (resource.isDpp) "DPP" else "Notes"
                             val itemKey = "${api.batchId}:${selectedSubject?.id}:${selectedChapter?.id}:${resource.item.id}"
                             startDownload(resource.item.title, category, false, itemKey) {
-                                findStreamUrl(resource.item.raw)
+                                resource.item.raw.optString("baseUrl").takeIf { it.startsWith("http", true) }
                             }
                         },
                         isDownloaded = downloadRecords.any { record ->
@@ -3105,23 +3105,17 @@ private fun formatBytes(value: Long): String {
 }
 
 private fun findStreamUrl(value: Any?): String? {
-    val preferredKeys = listOf("baseUrl", "streamUrl", "stream_url", "videoUrl", "video_url", "downloadUrl", "download_url", "url")
     when (value) {
         is JSONObject -> {
-            for (key in preferredKeys) {
+            for (key in listOf("streamUrl", "stream_url", "videoUrl", "video_url", "url")) {
                 val candidate = value.optString(key)
-                if (candidate.startsWith("https://", true) || candidate.startsWith("http://", true)) return candidate
+                if (candidate.startsWith("https://") || candidate.startsWith("http://")) return candidate
             }
             val keys = value.keys()
-            while (keys.hasNext()) {
-                val key = keys.next()
-                if (key.contains("image", true) || key.contains("thumb", true) ||
-                    key.contains("poster", true) || key.contains("avatar", true) || key.contains("cover", true)) continue
-                findStreamUrl(value.opt(key))?.let { return it }
-            }
+            while (keys.hasNext()) findStreamUrl(value.opt(keys.next()))?.let { return it }
         }
         is JSONArray -> for (i in 0 until value.length()) findStreamUrl(value.opt(i))?.let { return it }
-        is String -> if (value.startsWith("https://", true) || value.startsWith("http://", true)) return value
+        is String -> if (value.startsWith("https://") || value.startsWith("http://")) return value
     }
     return null
 }
