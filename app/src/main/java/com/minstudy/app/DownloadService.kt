@@ -65,10 +65,16 @@ class DownloadService : Service() {
         private const val EXTRA_CATEGORY = "category"
         private const val EXTRA_VIDEO = "video"
         private const val EXTRA_ITEM_KEY = "item_key"
+        private const val EXTRA_BATCH_NAME = "batch_name"
+        private const val EXTRA_SUBJECT_NAME = "subject_name"
+        private const val EXTRA_CHAPTER_NAME = "chapter_name"
         private val mutableState = MutableStateFlow(DownloadUiState())
         val state = mutableState.asStateFlow()
 
-        fun start(context: Context, url: String, title: String, category: String, video: Boolean, itemKey: String) {
+        fun start(
+            context: Context, url: String, title: String, category: String, video: Boolean,
+            itemKey: String, batchName: String, subjectName: String, chapterName: String
+        ) {
             val intent = Intent(context, DownloadService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_URL, url)
@@ -76,6 +82,9 @@ class DownloadService : Service() {
                 putExtra(EXTRA_CATEGORY, category)
                 putExtra(EXTRA_VIDEO, video)
                 putExtra(EXTRA_ITEM_KEY, itemKey)
+                putExtra(EXTRA_BATCH_NAME, batchName)
+                putExtra(EXTRA_SUBJECT_NAME, subjectName)
+                putExtra(EXTRA_CHAPTER_NAME, chapterName)
             }
             ContextCompat.startForegroundService(context, intent)
         }
@@ -103,7 +112,10 @@ class DownloadService : Service() {
         val title: String,
         val category: String,
         val video: Boolean,
-        val itemKey: String
+        val itemKey: String,
+        val batchName: String,
+        val subjectName: String,
+        val chapterName: String
     )
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -208,7 +220,10 @@ class DownloadService : Service() {
             intent.getStringExtra(EXTRA_TITLE) ?: "Study material",
             intent.getStringExtra(EXTRA_CATEGORY) ?: "Lectures",
             intent.getBooleanExtra(EXTRA_VIDEO, true),
-            intent.getStringExtra(EXTRA_ITEM_KEY).orEmpty()
+            intent.getStringExtra(EXTRA_ITEM_KEY).orEmpty(),
+            intent.getStringExtra(EXTRA_BATCH_NAME) ?: "Batch",
+            intent.getStringExtra(EXTRA_SUBJECT_NAME) ?: "Subject",
+            intent.getStringExtra(EXTRA_CHAPTER_NAME) ?: "Chapter"
         )
         if (task.url.isBlank()) {
             mutableState.value = mutableState.value.copy(status = "Download failed: URL missing")
@@ -256,7 +271,8 @@ class DownloadService : Service() {
         refreshQueueState("Downloading • ${task.title}")
         try {
             val record = DownloadRepository.download(
-                this@DownloadService, task.url, task.title, task.category, task.video, task.itemKey, taskControl
+                this@DownloadService, task.url, task.title, task.category, task.video, task.itemKey,
+                task.batchName, task.subjectName, task.chapterName, taskControl
             ) { bytes, total ->
                 val now = System.currentTimeMillis()
                 val elapsed = (now - taskProgressAt).coerceAtLeast(1L)
