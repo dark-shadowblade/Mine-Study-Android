@@ -114,7 +114,7 @@ object DownloadRepository {
         val extension = if (isVideo) ".mp4" else ".pdf"
         val fileName = (if (clean.endsWith(extension, true)) clean else clean + extension).take(180)
         val mime = if (isVideo) "video/mp4" else "application/pdf"
-        val relative = Environment.DIRECTORY_DOWNLOADS + "/Mine Study/" + category
+        val relative = "Mine Study/" + category
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
@@ -124,7 +124,7 @@ object DownloadRepository {
             }
         }
         val collection = if (Build.VERSION.SDK_INT >= 29) {
-            MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            MediaStore.Files.getContentUri("external")
         } else {
             MediaStore.Files.getContentUri("external")
         }
