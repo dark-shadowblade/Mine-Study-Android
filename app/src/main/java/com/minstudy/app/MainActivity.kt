@@ -1,6 +1,8 @@
 package com.minstudy.app
 
 import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
 import android.app.Activity
 import android.media.AudioManager
 import android.content.pm.ActivityInfo
@@ -726,6 +728,26 @@ private fun MineStudyApp(latestUpdateVersion: Long) {
         itemKey: String,
         resolveUrl: suspend () -> String?
     ) {
+        if (Build.VERSION.SDK_INT >= 30 && !Environment.isExternalStorageManager()) {
+            val settingsIntent = Intent(
+                android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:${context.packageName}")
+            )
+            try {
+                context.startActivity(settingsIntent)
+            } catch (_: Exception) {
+                context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+            Toast.makeText(context, "Allow access to manage all files, then tap Download again.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (Build.VERSION.SDK_INT < 30 &&
+            context.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+        ) {
+            (context as? Activity)?.requestPermissions(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 7102)
+            Toast.makeText(context, "Allow storage permission, then tap Download again.", Toast.LENGTH_LONG).show()
+            return
+        }
         val existing = DownloadRepository.list(context).any { record ->
             record.category == category && (record.itemKey == itemKey ||
                 (record.itemKey.isBlank() && record.name.substringBeforeLast('.').equals(title.replace(Regex("[\\\\/:*?\\\"<>|]"), "_").trim(), true)))
