@@ -107,6 +107,7 @@ object DownloadRepository {
         category: String,
         isVideo: Boolean,
         itemKey: String = "",
+        folderPath: String = "Mine Study",
         control: DownloadControl = DownloadControl(),
         onProgress: (Long, Long) -> Unit
     ): DownloadRecord = withContext(Dispatchers.IO) {
@@ -114,7 +115,7 @@ object DownloadRepository {
         val extension = if (isVideo) ".mp4" else ".pdf"
         val fileName = (if (clean.endsWith(extension, true)) clean else clean + extension).take(180)
         val mime = if (isVideo) "video/mp4" else "application/pdf"
-        val relative = "Mine Study/" + category
+        val relative = folderPath.trimEnd('/')
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
@@ -142,9 +143,42 @@ object DownloadRepository {
                     val resumeDir = java.io.File(context.noBackupFilesDir, "download-resume").apply { mkdirs() }
                     val temp = java.io.File(resumeDir, "$stableName.mp4.part")
                     try {
-                        ParallelCdnDownloader.download(sourceUrl, temp, control) { received, total ->
-                            written = received
-                            onProgress(received, total)
+                        val cdnHost = Uri.parse(sourceUrl).host.orEmpty()
+                        if (Regex("a\\d+\\.stmvv1\\.xyz", RegexOption.IGNORE_CASE).matches(cdnHost)) {
+                            ParallelCdnDownloader.download(sourceUrl, temp, control) { received, total ->
+                                written = received
+                                onProgress(received, total)
+                            }
+                        } else {
+                            temp.parentFile?.mkdirs()
+                            val connection = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
+                                requestMethod = "GET"
+                                connectTimeout = 20000
+                                readTimeout = 60000
+                                instanceFollowRedirects = true
+                                setRequestProperty("Accept", "video/*,application/octet-stream,*/*")
+                                setRequestProperty("Accept-Encoding", "identity")
+                                setRequestProperty("User-Agent", "MineStudy-Android")
+                            }
+                            try {
+                                val code = connection.responseCode
+                                if (code !in 200..299) throw IOException("Video download failed (HTTP $code)")
+                                val total = connection.contentLengthLong
+                                temp.outputStream().buffered().use { out ->
+                                    connection.inputStream.use { input ->
+                                        val buffer = ByteArray(256 * 1024)
+                                        while (true) {
+                                            control.checkpoint()
+                                            val count = input.read(buffer)
+                                            if (count < 0) break
+                                            out.write(buffer, 0, count)
+                                            written += count
+                                            onProgress(written, total)
+                                        }
+                                    }
+                                }
+                                if (written <= 0L) throw IOException("The video server returned an empty file")
+                            } finally { connection.disconnect() }
                         }
                         temp.inputStream().use { input ->
                             val buffer = ByteArray(256 * 1024)
