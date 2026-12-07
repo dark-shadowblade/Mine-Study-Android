@@ -124,11 +124,7 @@ object DownloadRepository {
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
         }
-        val collection = if (Build.VERSION.SDK_INT >= 29) {
-            MediaStore.Files.getContentUri("external")
-        } else {
-            MediaStore.Files.getContentUri("external")
-        }
+        val collection = MediaStore.Files.getContentUri("external")
         val resolver = context.contentResolver
         val uri = resolver.insert(collection, values) ?: throw IllegalStateException("Could not create download file")
         var written = 0L
@@ -143,42 +139,9 @@ object DownloadRepository {
                     val resumeDir = java.io.File(context.noBackupFilesDir, "download-resume").apply { mkdirs() }
                     val temp = java.io.File(resumeDir, "$stableName.mp4.part")
                     try {
-                        val cdnHost = Uri.parse(sourceUrl).host.orEmpty()
-                        if (Regex("a\\d+\\.stmvv1\\.xyz", RegexOption.IGNORE_CASE).matches(cdnHost)) {
-                            ParallelCdnDownloader.download(sourceUrl, temp, control) { received, total ->
-                                written = received
-                                onProgress(received, total)
-                            }
-                        } else {
-                            temp.parentFile?.mkdirs()
-                            val connection = (URL(sourceUrl).openConnection() as HttpURLConnection).apply {
-                                requestMethod = "GET"
-                                connectTimeout = 20000
-                                readTimeout = 60000
-                                instanceFollowRedirects = true
-                                setRequestProperty("Accept", "video/*,application/octet-stream,*/*")
-                                setRequestProperty("Accept-Encoding", "identity")
-                                setRequestProperty("User-Agent", "MineStudy-Android")
-                            }
-                            try {
-                                val code = connection.responseCode
-                                if (code !in 200..299) throw IOException("Video download failed (HTTP $code)")
-                                val total = connection.contentLengthLong
-                                temp.outputStream().buffered().use { out ->
-                                    connection.inputStream.use { input ->
-                                        val buffer = ByteArray(256 * 1024)
-                                        while (true) {
-                                            control.checkpoint()
-                                            val count = input.read(buffer)
-                                            if (count < 0) break
-                                            out.write(buffer, 0, count)
-                                            written += count
-                                            onProgress(written, total)
-                                        }
-                                    }
-                                }
-                                if (written <= 0L) throw IOException("The video server returned an empty file")
-                            } finally { connection.disconnect() }
+                        ParallelCdnDownloader.download(sourceUrl, temp, control) { received, total ->
+                            written = received
+                            onProgress(received, total)
                         }
                         temp.inputStream().use { input ->
                             val buffer = ByteArray(256 * 1024)
