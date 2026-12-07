@@ -3,7 +3,7 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [ main, feature/organized-download-folders ]
 
 permissions:
   contents: write
@@ -60,6 +60,7 @@ jobs:
           name: mine-study-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
       - name: Publish update release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
