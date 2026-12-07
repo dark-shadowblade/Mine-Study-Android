@@ -1,6 +1,7 @@
 package com.minstudy.app
 
 import android.content.ContentValues
+import android.media.MediaScannerConnection
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -34,9 +35,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.coroutines.suspendCoroutine
 
 data class DownloadRecord(
     val uri: String,
@@ -115,21 +121,21 @@ object DownloadRepository {
         val extension = if (isVideo) ".mp4" else ".pdf"
         val fileName = (if (clean.endsWith(extension, true)) clean else clean + extension).take(180)
         val mime = if (isVideo) "video/mp4" else "application/pdf"
-        val relative = folderPath.trimEnd('/')
-        val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
-            put(MediaStore.MediaColumns.MIME_TYPE, mime)
-            if (Build.VERSION.SDK_INT >= 29) {
-                put(MediaStore.MediaColumns.RELATIVE_PATH, relative)
-                put(MediaStore.MediaColumns.IS_PENDING, 1)
-            }
+        val relative = folderPath.trimEnd('/').trimStart('/')
+        val root = Environment.getExternalStorageDirectory().canonicalFile
+        val destination = File(root, relative).canonicalFile
+        if (destination.path != root.path && !destination.path.startsWith(root.path + File.separator)) {
+            throw IllegalArgumentException("Invalid download folder")
         }
-        val collection = MediaStore.Files.getContentUri("external")
+        if (!destination.exists() && !destination.mkdirs()) {
+            throw IllegalStateException("Could not create folder: ${destination.path}")
+        }
+        val outputFile = File(destination, fileName)
         val resolver = context.contentResolver
-        val uri = resolver.insert(collection, values) ?: throw IllegalStateException("Could not create download file")
+        var uri: Uri? = null
         var written = 0L
         try {
-            val output = resolver.openOutputStream(uri, "w") ?: throw IllegalStateException("Could not open download file")
+            val output = FileOutputStream(outputFile)
             output.use { out ->
                 if (isVideo) {
                     val identity = itemKey.ifBlank { sourceUrl } + "|" + Uri.parse(sourceUrl).encodedPath.orEmpty()
@@ -186,8 +192,11 @@ object DownloadRepository {
                 }
             }
             if (written <= 0L) throw IllegalStateException("The server returned an empty file")
-            if (Build.VERSION.SDK_INT >= 29) {
-                resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+            uri = suspendCoroutine { continuation ->
+                MediaScannerConnection.scanFile(context, arrayOf(outputFile.absolutePath), arrayOf(mime)) { _, scannedUri ->
+                    if (scannedUri == null) continuation.resumeWithException(IllegalStateException("File saved, but Android could not index it"))
+                    else continuation.resume(scannedUri)
+                }
             }
             val record = DownloadRecord(uri.toString(), fileName, category, mime, written, itemKey)
             save(context, record)
@@ -201,7 +210,8 @@ object DownloadRepository {
             }
             record
         } catch (error: Exception) {
-            resolver.delete(uri, null, null)
+            uri?.let { resolver.delete(it, null, null) }
+            outputFile.delete()
             throw error
         }
     }
