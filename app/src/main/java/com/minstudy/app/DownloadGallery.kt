@@ -122,7 +122,7 @@ object DownloadRepository {
                 .replace(Regex("[\\p{Cntrl}]"), "_")
                 .trim().trimEnd('.').ifBlank { "Unknown" }.take(100)
 
-        val relative = Environment.DIRECTORY_DOWNLOADS + "/Mine Study/" +
+        val relative = "Mine Study/" +
             safeFolderName(batchName) + "/" + safeFolderName(subjectName) + "/" +
             safeFolderName(chapterName) + "/" + safeFolderName(category)
         val values = ContentValues().apply {
@@ -133,11 +133,9 @@ object DownloadRepository {
                 put(MediaStore.MediaColumns.IS_PENDING, 1)
             }
         }
-        val collection = if (Build.VERSION.SDK_INT >= 29) {
-            MediaStore.Downloads.EXTERNAL_CONTENT_URI
-        } else {
-            MediaStore.Files.getContentUri("external")
-        }
+        // Use the shared files collection so the app can save under the
+        // shared-storage root: Internal storage/Mine Study/...
+        val collection = MediaStore.Files.getContentUri("external")
         val resolver = context.contentResolver
         val uri = resolver.insert(collection, values) ?: throw IllegalStateException("Could not create download file")
         var written = 0L
