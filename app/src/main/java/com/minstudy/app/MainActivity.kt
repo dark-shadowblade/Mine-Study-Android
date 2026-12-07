@@ -739,11 +739,21 @@ private fun MineStudyApp(latestUpdateVersion: Long) {
         pendingDownloadCategory = category
         pendingDownloadKey = itemKey
         pendingDownloadKeys = pendingDownloadKeys + itemKey
+        val safeFolder: (String) -> String = { value ->
+            value.replace("/", "_").replace("\\", "_").replace(":", "_").trim().ifBlank { "Unknown" }
+        }
+        val folderPath = listOf(
+            "Mine Study",
+            safeFolder(savedBatchInfo[batch]?.name ?: batch),
+            safeFolder(selectedSubject?.title ?: "Subject"),
+            safeFolder(selectedChapter?.title ?: "Chapter"),
+            safeFolder(category)
+        ).joinToString("/")
         scope.launch {
             try {
                 val sourceUrl = resolveUrl()
                 if (sourceUrl.isNullOrBlank()) throw IllegalStateException("Download URL is missing")
-                DownloadService.start(context, sourceUrl, title, category, isVideo, itemKey)
+                DownloadService.start(context, sourceUrl, title, category, isVideo, itemKey, folderPath)
             } catch (e: Exception) {
                 pendingDownloadTitle = ""
                 pendingDownloadCategory = ""
@@ -804,7 +814,7 @@ private fun MineStudyApp(latestUpdateVersion: Long) {
         }
         if (localCopy != null) openLocalDocument(context, Uri.parse(localCopy.uri))
         else {
-            val url = item.raw.optString("baseUrl").takeIf { it.startsWith("http", true) }
+            val url = findStreamUrl(item.raw)
             if (url != null) openExternal(context, url)
             else Toast.makeText(context, "No document link found for this resource", Toast.LENGTH_SHORT).show()
         }
@@ -1655,8 +1665,8 @@ private fun MineStudyApp(latestUpdateVersion: Long) {
                                         }
                                         val detailPath = "/batch/" + requestedBatch + "/subject/" + enc(requestedSubject) +
                                             "/chapter/" + enc(requestedChapter) + "/content/" + enc(sourceItem.id)
-                                        findStreamUrl(api.get(detailPath))
-                                    } else sourceItem.raw.optString("baseUrl").takeIf { it.startsWith("http", true) }
+                                        findStreamUrl(sourceItem.raw) ?: findStreamUrl(api.get(detailPath))
+                                    } else findStreamUrl(sourceItem.raw)
                                 }
                             },
                             onSelect = { item: StudyItem ->
@@ -1709,7 +1719,7 @@ private fun MineStudyApp(latestUpdateVersion: Long) {
                             val category = if (resource.isDpp) "DPP" else "Notes"
                             val itemKey = "${api.batchId}:${selectedSubject?.id}:${selectedChapter?.id}:${resource.item.id}"
                             startDownload(resource.item.title, category, false, itemKey) {
-                                resource.item.raw.optString("baseUrl").takeIf { it.startsWith("http", true) }
+                                findStreamUrl(resource.item.raw)
                             }
                         },
                         isDownloaded = downloadRecords.any { record ->
