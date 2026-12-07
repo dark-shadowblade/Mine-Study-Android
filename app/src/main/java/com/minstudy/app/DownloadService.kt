@@ -68,7 +68,7 @@ class DownloadService : Service() {
         private val mutableState = MutableStateFlow(DownloadUiState())
         val state = mutableState.asStateFlow()
 
-        fun start(context: Context, url: String, title: String, category: String, video: Boolean, itemKey: String) {
+        fun start(context: Context, url: String, title: String, category: String, video: Boolean, itemKey: String, folderPath: String) {
             val intent = Intent(context, DownloadService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_URL, url)
@@ -76,6 +76,7 @@ class DownloadService : Service() {
                 putExtra(EXTRA_CATEGORY, category)
                 putExtra(EXTRA_VIDEO, video)
                 putExtra(EXTRA_ITEM_KEY, itemKey)
+                putExtra("folder_path", folderPath)
             }
             ContextCompat.startForegroundService(context, intent)
         }
@@ -103,7 +104,8 @@ class DownloadService : Service() {
         val title: String,
         val category: String,
         val video: Boolean,
-        val itemKey: String
+        val itemKey: String,
+        val folderPath: String
     )
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -208,7 +210,8 @@ class DownloadService : Service() {
             intent.getStringExtra(EXTRA_TITLE) ?: "Study material",
             intent.getStringExtra(EXTRA_CATEGORY) ?: "Lectures",
             intent.getBooleanExtra(EXTRA_VIDEO, true),
-            intent.getStringExtra(EXTRA_ITEM_KEY).orEmpty()
+            intent.getStringExtra(EXTRA_ITEM_KEY).orEmpty(),
+            intent.getStringExtra("folder_path") ?: "Mine Study"
         )
         if (task.url.isBlank()) {
             mutableState.value = mutableState.value.copy(status = "Download failed: URL missing")
@@ -256,7 +259,7 @@ class DownloadService : Service() {
         refreshQueueState("Downloading • ${task.title}")
         try {
             val record = DownloadRepository.download(
-                this@DownloadService, task.url, task.title, task.category, task.video, task.itemKey, taskControl
+                this@DownloadService, task.url, task.title, task.category, task.video, task.itemKey, task.folderPath, taskControl
             ) { bytes, total ->
                 val now = System.currentTimeMillis()
                 val elapsed = (now - taskProgressAt).coerceAtLeast(1L)
