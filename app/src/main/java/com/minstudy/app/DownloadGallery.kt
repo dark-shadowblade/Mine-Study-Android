@@ -107,6 +107,9 @@ object DownloadRepository {
         category: String,
         isVideo: Boolean,
         itemKey: String = "",
+        batchName: String = "Batch",
+        subjectName: String = "Subject",
+        chapterName: String = "Chapter",
         control: DownloadControl = DownloadControl(),
         onProgress: (Long, Long) -> Unit
     ): DownloadRecord = withContext(Dispatchers.IO) {
@@ -114,7 +117,14 @@ object DownloadRepository {
         val extension = if (isVideo) ".mp4" else ".pdf"
         val fileName = (if (clean.endsWith(extension, true)) clean else clean + extension).take(180)
         val mime = if (isVideo) "video/mp4" else "application/pdf"
-        val relative = Environment.DIRECTORY_DOWNLOADS + "/Mine Study/" + category
+        fun safeFolderName(value: String): String =
+            value.replace(Regex("[\\\\/:*?\\\"<>|]"), "_")
+                .replace(Regex("[\\p{Cntrl}]"), "_")
+                .trim().trimEnd('.').ifBlank { "Unknown" }.take(100)
+
+        val relative = Environment.DIRECTORY_DOWNLOADS + "/Mine Study/" +
+            safeFolderName(batchName) + "/" + safeFolderName(subjectName) + "/" +
+            safeFolderName(chapterName) + "/" + safeFolderName(category)
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
             put(MediaStore.MediaColumns.MIME_TYPE, mime)
