@@ -743,13 +743,7 @@ private fun MineStudyApp(latestUpdateVersion: Long) {
             try {
                 val sourceUrl = resolveUrl()
                 if (sourceUrl.isNullOrBlank()) throw IllegalStateException("Download URL is missing")
-                val batchFolder = savedBatchInfo[api.batchId]?.name ?: "Batch"
-                val subjectFolder = selectedSubject?.title ?: "Subject"
-                val chapterFolder = selectedChapter?.title ?: "Chapter"
-                DownloadService.start(
-                    context, sourceUrl, title, category, isVideo, itemKey,
-                    batchFolder, subjectFolder, chapterFolder
-                )
+                DownloadService.start(context, sourceUrl, title, category, isVideo, itemKey)
             } catch (e: Exception) {
                 pendingDownloadTitle = ""
                 pendingDownloadCategory = ""
